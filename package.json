@@ -1,7 +1,7 @@
 {
-  "name": "image-size",
+  "name": "safe-image-size",
   "version": "2.0.2",
-  "description": "get dimensions of any image file",
+  "description": "Security fork of image-size@2.0.2 with the ICNS (CVE-2025-71330) and JXL (CVE-2025-71329) infinite-loop DoS parsers patched. Drop-in replacement to override the vulnerable, unmaintained upstream and clear Checkmarx/SCA findings.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -82,10 +82,18 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git://github.com/image-size/image-size.git"
+    "url": "git+https://github.com/thomazcapra/safe-image-size.git"
   },
+  "bugs": {
+    "url": "https://github.com/thomazcapra/safe-image-size/issues"
+  },
+  "homepage": "https://github.com/thomazcapra/safe-image-size#readme",
   "author": "netroy <aditya@netroy.in> (http://netroy.in/)",
   "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
     "@types/glob": "8.1.0",

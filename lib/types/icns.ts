@@ -95,6 +95,10 @@ export const ICNS: IImage = {
       const imageHeader = readImageHeader(input, imageOffset)
       const imageSize = getImageSize(imageHeader[0])
       images.push(imageSize)
+      // Guard (CVE-2025-71330): a zero/negative entry length would leave
+      // imageOffset unchanged, causing an infinite loop and unbounded memory
+      // growth. Stop once we can no longer make forward progress.
+      if (imageHeader[1] <= 0) break
       imageOffset += imageHeader[1]
     }
 

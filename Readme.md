@@ -1,209 +1,77 @@
-# Tired maintainer doesn't want your slop
-Archiving this repo, because I don't want to deal with the same LLM generated "security advisory" about an inifinite loop over and over again.  
-I do not wish to participate in this sloppy mess of a platform. 
-Please do not create issues or advisories for me, and please do not summon me 🙏.
+# safe-image-size
 
-At some point I'll revive this project to address actual issues, but on [Codeberg](https://codeberg.org/image-size/image-size).
+A **security fork of [`image-size`](https://www.npmjs.com/package/image-size)** that patches two
+Denial-of-Service vulnerabilities the upstream project will not fix.
 
-This repo on github will not be updated. 
+Upstream `image-size` is **archived and unmaintained**, and *every* published version — including the
+latest, `2.0.2` — is flagged for two high-severity DoS advisories with **no fixed release available**:
 
----
+| Advisory | CVE | Parser | Root cause |
+|----------|-----|--------|------------|
+| [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | CVE-2025-71330 | ICNS | An entry-length field of `0` never advances the read offset → infinite loop + unbounded memory growth. |
+| [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | CVE-2025-71329 | JXL (+ HEIF) | A zero-size `jxlp` box never advances the scan offset → infinite loop. |
 
-# image-size
+Because there is no patched upstream version, SCA scanners such as **Checkmarx**, Snyk, and GitHub/Azure
+Advanced Security keep reporting the advisory on any project that (often transitively, e.g. via **metro** /
+React Native) pulls in `image-size`. This fork exists so you can **override that transitive dependency with a
+patched, differently-named package** — which removes the vulnerable `image-size` coordinate from your
+lockfile and clears the finding, while keeping identical behaviour for every valid image.
 
-[![Build Status](https://circleci.com/gh/image-size/image-size.svg?style=shield)](https://circleci.com/gh/image-size/image-size)
-[![Package Version](https://img.shields.io/npm/v/image-size.svg)](https://www.npmjs.com/package/image-size)
-[![Downloads](https://img.shields.io/npm/dm/image-size.svg)](http://npm-stat.com/charts.html?package=image-size&author=netroy&from=&to=)
+## What changed vs. upstream
 
-Fast, lightweight NodeJS package to get dimensions of any image file or buffer.
+This is upstream's exact source with **only** the two unguarded loops fixed (the `findBox` loop that HEIF
+relies on was already guarded upstream):
 
-## Key Features
-- Zero dependencies
-- Supports all major image formats
-- Works with both files and buffers
-- Minimal memory footprint - reads only image headers
-- ESM and CommonJS support
-- TypeScript types included
+- `lib/types/icns.ts` — bail out of the entry loop when the entry length is `<= 0`.
+- `lib/types/jxl.ts` — require the `jxlp` scan offset to move strictly forward each iteration.
 
-## Supported formats
+Both guards only change behaviour on the malformed inputs that previously hung the process; dimensions
+returned for all well-formed images are unchanged. Nothing else is modified.
 
-- BMP
-- CUR
-- DDS
-- GIF
-- HEIC (HEIF, AVCI, AVIF)
-- ICNS
-- ICO
-- J2C
-- JPEG-2000 (JP2)
-- JPEG
-- JPEG-XL
-- KTX (1 and 2)
-- PNG
-- PNM (PAM, PBM, PFM, PGM, PPM)
-- PSD
-- SVG
-- TGA
-- TIFF
-- WebP
+## Which version to install
 
-## Installation
+The fork keeps **the same version numbers as upstream** (it's a different package name, so there is no
+clash) — pick the one that matches whatever your tree already resolves:
 
-```shell
-npm install image-size
-# or
-yarn add image-size
-# or
-pnpm add image-size
-```
+| Install | Mirrors | API |
+|---------|---------|-----|
+| `safe-image-size@2.0.2` | `image-size@2.0.2` | ESM + CJS (dual), `image-size` v2 API |
+| `safe-image-size@1.2.1` | `image-size@1.2.1` | CommonJS, `image-size` v1 API (this is what **metro** needs) |
 
-## Usage
+Check your tree with `npm ls image-size` and pick the major that matches. The `main` branch builds the
+`2.0.2` (dual ESM/CJS) line; the `safe/1.x` branch builds the `1.2.1` (CommonJS) line.
 
-### Passing in a Buffer/Uint8Array
-Best for streams, network requests, or when you already have the image data in memory.
+## Usage — override the transitive dependency
 
-```javascript
-import { imageSize } from 'image-size'
-// or
-const { imageSize } = require('image-size')
+Add an [npm `overrides`](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#overrides) alias so
+every copy of `image-size` in your tree resolves to this fork, then regenerate the lockfile:
 
-const dimensions = imageSize(buffer)
-console.log(dimensions.width, dimensions.height)
-```
-
-### Reading from a file
-Best for local files. Returns a promise.
-
-```javascript
-import { imageSizeFromFile } from 'image-size/fromFile'
-// or
-const { imageSizeFromFile } = require('image-size/fromFile')
-
-const dimensions = await imageSizeFromFile('photos/image.jpg')
-console.log(dimensions.width, dimensions.height)
-```
-
-Note: Reading from files has a default concurrency limit of **100**
-To change this limit, you can call the `setConcurrency` function like this:
-
-```javascript
-import { setConcurrency } from 'image-size/fromFile'
-// or
-const { setConcurrency } = require('image-size/fromFile')
-setConcurrency(123456)
-```
-
-### Reading from a file Syncronously (not recommended) ⚠️
-v1.x of this library had a sync API, that internally used sync file reads.  
-
-This isn't recommended because this blocks the node.js main thread, which reduces the performance, and prevents this library from being used concurrently.  
-
-However if you still need to use this package syncronously, you can read the file syncronously into a buffer, and then pass the buffer to this library.  
-
-```javascript
-import { readFileSync } from 'node:fs'
-import { imageSize } from 'image-size'
-
-const buffer = readFileSync('photos/image.jpg')
-const dimensions = imageSize(buffer)
-console.log(dimensions.width, dimensions.height)
-```
-
-### 3. Command Line
-Useful for quick checks.
-
-```shell
-npx image-size image1.jpg image2.png
-```
-
-### Multi-size
-
-If the target file/buffer is an HEIF, an ICO, or a CUR file, the `width` and `height` will be the ones of the largest image in the set.
-
-An additional `images` array is available and returns the dimensions of all the available images
-
-```javascript
-import { imageSizeFromFile } from 'image-size/fromFile'
-// or
-const { imageSizeFromFile } = require('image-size/fromFile')
-
-const { images } = await imageSizeFromFile('images/multi-size.ico')
-for (const dimensions of images) {
-  console.log(dimensions.width, dimensions.height)
+```jsonc
+// package.json  (metro / React Native / most 1.x consumers)
+"overrides": {
+  "image-size": "npm:safe-image-size@1.2.1"
 }
 ```
 
-### Using a URL
-
-```javascript
-import url from 'node:url'
-import http from 'node:http'
-import { imageSize } from 'image-size'
-
-const imgUrl = 'http://my-amazing-website.com/image.jpeg'
-const options = url.parse(imgUrl)
-
-http.get(options, function (response) {
-  const chunks = []
-  response
-    .on('data', function (chunk) {
-      chunks.push(chunk)
-    })
-    .on('end', function () {
-      const buffer = Buffer.concat(chunks)
-      console.log(imageSize(buffer))
-    })
-})
+```jsonc
+// package.json  (projects on image-size v2)
+"overrides": {
+  "image-size": "npm:safe-image-size@2.0.2"
+}
 ```
 
-### Disabling certain image types
-
-```javascript
-import { disableTypes } from 'image-size'
-// or
-const { disableTypes } = require('image-size')
-
-disableTypes(['tiff', 'ico'])
+```bash
+npm install   # regenerate package-lock.json — SCA scanners read the lockfile
 ```
 
-### JPEG image orientation
+`require('image-size')` / `import` keep working unchanged: npm installs the fork at `node_modules/image-size`,
+so it is a true drop-in.
 
-If the orientation is present in the JPEG EXIF metadata, it will be returned by the function. The orientation value is a [number between 1 and 8](https://exiftool.org/TagNames/EXIF.html#:~:text=0x0112,8%20=%20Rotate%20270%20CW) representing a type of orientation.
+> **Yarn / pnpm:** use `resolutions` (`"image-size": "npm:safe-image-size@1.2.1"`) or pnpm
+> `overrides` respectively.
 
-```javascript
-import { imageSizeFromFile } from 'image-size/fromFile'
-// or
-const { imageSizeFromFile } = require('image-size/fromFile')
+## Relationship to upstream
 
-const { width, height, orientation } = await imageSizeFromFile('images/photo.jpeg')
-console.log(width, height, orientation)
-```
-
-# Limitations
-
-1. **Partial File Reading**
-   - Only reads image headers, not full files
-   - Some corrupted images might still report dimensions
-
-2. **SVG Limitations**
-   - Only supports pixel dimensions and viewBox
-   - Percentage values not supported
-
-3. **File Access**
-   - Reading from files has a default concurrency limit of 100
-   - Can be adjusted using `setConcurrency()`
-
-4. **Buffer Requirements**
-   - Some formats (like TIFF) require the full header in buffer
-   - Streaming partial buffers may not work for all formats
-
-## License
-
-MIT
-
-## Credits
-
-not a direct port, but an attempt to have something like
-[dabble's imagesize](https://github.com/dabble/imagesize/blob/master/lib/image_size.rb) as a node module.
-
-## [Contributors](Contributors.md)
+Tracking `image-size` — see the original project for full API docs and license. This fork carries the
+upstream MIT license unchanged and adds only the security patches described above. If upstream is ever
+un-archived and fixes these CVEs, prefer migrating back.
