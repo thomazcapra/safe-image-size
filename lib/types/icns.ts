@@ -91,6 +91,10 @@ export const ICNS: IImage = {
 
     let imageHeader = readImageHeader(input, imageOffset)
     let imageSize = getImageSize(imageHeader[0])
+    // Guard (CVE-2025-71330): a zero/negative entry length would prevent
+    // imageOffset from advancing, causing an infinite loop and unbounded
+    // memory growth below.
+    if (imageHeader[1] <= 0) return imageSize
     imageOffset += imageHeader[1]
 
     if (imageOffset === fileLength) return imageSize
@@ -104,6 +108,9 @@ export const ICNS: IImage = {
     while (imageOffset < fileLength && imageOffset < inputLength) {
       imageHeader = readImageHeader(input, imageOffset)
       imageSize = getImageSize(imageHeader[0])
+      // Guard (CVE-2025-71330): stop once the entry length can no longer
+      // advance imageOffset, preventing an infinite loop.
+      if (imageHeader[1] <= 0) break
       imageOffset += imageHeader[1]
       result.images.push(imageSize)
     }

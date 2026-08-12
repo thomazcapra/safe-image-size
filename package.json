@@ -1,7 +1,7 @@
 {
-  "name": "image-size",
+  "name": "safe-image-size",
   "version": "1.2.1",
-  "description": "get dimensions of any image file",
+  "description": "Security fork of image-size@1.2.1 with the ICNS (CVE-2025-71330) and JXL (CVE-2025-71329) infinite-loop DoS parsers patched. Drop-in CommonJS replacement (the version metro needs) to override the vulnerable, unmaintained upstream and clear Checkmarx/SCA findings.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
@@ -46,9 +46,20 @@
     "tiff",
     "webp"
   ],
-  "repository": "git://github.com/image-size/image-size.git",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thomazcapra/safe-image-size.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thomazcapra/safe-image-size/issues"
+  },
+  "homepage": "https://github.com/thomazcapra/safe-image-size#readme",
   "author": "netroy <aditya@netroy.in> (http://netroy.in/)",
   "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "devDependencies": {
     "@eslint/js": "9.5.0",
     "@types/chai": "4.3.16",

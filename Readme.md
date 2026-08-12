@@ -1,184 +1,77 @@
-# image-size
+# safe-image-size
 
-[![Build Status](https://circleci.com/gh/image-size/image-size.svg?style=shield)](https://circleci.com/gh/image-size/image-size)
-[![Package Version](https://img.shields.io/npm/v/image-size.svg)](https://www.npmjs.com/package/image-size)
-[![Downloads](https://img.shields.io/npm/dm/image-size.svg)](http://npm-stat.com/charts.html?package=image-size&author=&from=&to=)
+A **security fork of [`image-size`](https://www.npmjs.com/package/image-size)** that patches two
+Denial-of-Service vulnerabilities the upstream project will not fix.
 
-A [Node](https://nodejs.org/en/) module to get dimensions of any image file
+Upstream `image-size` is **archived and unmaintained**, and *every* published version — including the
+latest, `2.0.2` — is flagged for two high-severity DoS advisories with **no fixed release available**:
 
-## Supported formats
+| Advisory | CVE | Parser | Root cause |
+|----------|-----|--------|------------|
+| [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | CVE-2025-71330 | ICNS | An entry-length field of `0` never advances the read offset → infinite loop + unbounded memory growth. |
+| [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | CVE-2025-71329 | JXL (+ HEIF) | A zero-size `jxlp` box never advances the scan offset → infinite loop. |
 
-- BMP
-- CUR
-- DDS
-- GIF
-- HEIC (HEIF, AVCI, AVIF)
-- ICNS
-- ICO
-- J2C
-- JPEG-2000 (JP2)
-- JPEG
-- JPEG-XL
-- KTX (1 and 2)
-- PNG
-- PNM (PAM, PBM, PFM, PGM, PPM)
-- PSD
-- SVG
-- TGA
-- TIFF
-- WebP
+Because there is no patched upstream version, SCA scanners such as **Checkmarx**, Snyk, and GitHub/Azure
+Advanced Security keep reporting the advisory on any project that (often transitively, e.g. via **metro** /
+React Native) pulls in `image-size`. This fork exists so you can **override that transitive dependency with a
+patched, differently-named package** — which removes the vulnerable `image-size` coordinate from your
+lockfile and clears the finding, while keeping identical behaviour for every valid image.
 
-## Programmatic Usage
+## What changed vs. upstream
 
-```shell
-npm install image-size --save
-```
+This is upstream's exact source with **only** the two unguarded loops fixed (the `findBox` loop that HEIF
+relies on was already guarded upstream):
 
-or
+- `lib/types/icns.ts` — bail out of the entry loop when the entry length is `<= 0`.
+- `lib/types/jxl.ts` — require the `jxlp` scan offset to move strictly forward each iteration.
 
-```shell
-yarn add image-size
-```
+Both guards only change behaviour on the malformed inputs that previously hung the process; dimensions
+returned for all well-formed images are unchanged. Nothing else is modified.
 
-### Synchronous
+## Which version to install
 
-```javascript
-const sizeOf = require("image-size")
-const dimensions = sizeOf("images/funny-cats.png")
-console.log(dimensions.width, dimensions.height)
-```
+The fork keeps **the same version numbers as upstream** (it's a different package name, so there is no
+clash) — pick the one that matches whatever your tree already resolves:
 
-### Asynchronous
+| Install | Mirrors | API |
+|---------|---------|-----|
+| `safe-image-size@2.0.2` | `image-size@2.0.2` | ESM + CJS (dual), `image-size` v2 API |
+| `safe-image-size@1.2.1` | `image-size@1.2.1` | CommonJS, `image-size` v1 API (this is what **metro** needs) |
 
-```javascript
-const sizeOf = require("image-size")
-sizeOf("images/funny-cats.png", function (err, dimensions) {
-  console.log(dimensions.width, dimensions.height)
-})
-```
+Check your tree with `npm ls image-size` and pick the major that matches. This branch (`safe/1.x`) builds
+the `1.2.1` (CommonJS) line.
 
-NOTE: The asynchronous version doesn't work if the input is a Buffer. Use synchronous version instead.
+## Usage — override the transitive dependency
 
-Also, the asynchronous functions have a default concurrency limit of **100**
-To change this limit, you can call the `setConcurrency` function like this:
+Add an [npm `overrides`](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#overrides) alias so
+every copy of `image-size` in your tree resolves to this fork, then regenerate the lockfile:
 
-```javascript
-const sizeOf = require("image-size")
-sizeOf.setConcurrency(123456)
-```
-
-### Using promises (nodejs 10.x+)
-
-```javascript
-const { promisify } = require("util")
-const sizeOf = promisify(require("image-size"))
-sizeOf("images/funny-cats.png")
-  .then((dimensions) => {
-    console.log(dimensions.width, dimensions.height)
-  })
-  .catch((err) => console.error(err))
-```
-
-### Async/Await (Typescript & ES7)
-
-```javascript
-const { promisify } = require("util")
-const sizeOf = promisify(require("image-size"))(async () => {
-  try {
-    const dimensions = await sizeOf("images/funny-cats.png")
-    console.log(dimensions.width, dimensions.height)
-  } catch (err) {
-    console.error(err)
-  }
-})().then((c) => console.log(c))
-```
-
-### Multi-size
-
-If the target file is an icon (.ico) or a cursor (.cur), the `width` and `height` will be the ones of the first found image.
-
-An additional `images` array is available and returns the dimensions of all the available images
-
-```javascript
-const sizeOf = require("image-size")
-const images = sizeOf("images/multi-size.ico").images
-for (const dimensions of images) {
-  console.log(dimensions.width, dimensions.height)
+```jsonc
+// package.json  (metro / React Native / most 1.x consumers)
+"overrides": {
+  "image-size": "npm:safe-image-size@1.2.1"
 }
 ```
 
-### Using a URL
-
-```javascript
-const url = require("url")
-const http = require("http")
-
-const sizeOf = require("image-size")
-
-const imgUrl = "http://my-amazing-website.com/image.jpeg"
-const options = url.parse(imgUrl)
-
-http.get(options, function (response) {
-  const chunks = []
-  response
-    .on("data", function (chunk) {
-      chunks.push(chunk)
-    })
-    .on("end", function () {
-      const buffer = Buffer.concat(chunks)
-      console.log(sizeOf(buffer))
-    })
-})
+```jsonc
+// package.json  (projects on image-size v2)
+"overrides": {
+  "image-size": "npm:safe-image-size@2.0.2"
+}
 ```
 
-You can optionally check the buffer lengths & stop downloading the image after a few kilobytes.
-**You don't need to download the entire image**
-
-### Disabling certain image types
-
-```javascript
-const imageSize = require("image-size")
-imageSize.disableTypes(["tiff", "ico"])
+```bash
+npm install   # regenerate package-lock.json — SCA scanners read the lockfile
 ```
 
-### Disabling all file-system reads
+`require('image-size')` keeps working unchanged: npm installs the fork at `node_modules/image-size`,
+so it is a true drop-in.
 
-```javascript
-const imageSize = require("image-size")
-imageSize.disableFS(true)
-```
+> **Yarn / pnpm:** use `resolutions` (`"image-size": "npm:safe-image-size@1.2.1"`) or pnpm
+> `overrides` respectively.
 
-### JPEG image orientation
+## Relationship to upstream
 
-If the orientation is present in the JPEG EXIF metadata, it will be returned by the function. The orientation value is a [number between 1 and 8](https://exiftool.org/TagNames/EXIF.html#:~:text=0x0112,8%20=%20Rotate%20270%20CW) representing a type of orientation.
-
-```javascript
-const sizeOf = require("image-size")
-const dimensions = sizeOf("images/photo.jpeg")
-console.log(dimensions.orientation)
-```
-
-## Command-Line Usage (CLI)
-
-```shell
-npm install image-size --global
-```
-
-or
-
-```shell
-yarn global add image-size
-```
-
-followed by
-
-```shell
-image-size image1 [image2] [image3] ...
-```
-
-## Credits
-
-not a direct port, but an attempt to have something like
-[dabble's imagesize](https://github.com/dabble/imagesize/blob/master/lib/image_size.rb) as a node module.
-
-## [Contributors](Contributors.md)
+Tracking `image-size` — see the original project for full API docs and license. This fork carries the
+upstream MIT license unchanged and adds only the security patches described above. If upstream is ever
+un-archived and fixes these CVEs, prefer migrating back.

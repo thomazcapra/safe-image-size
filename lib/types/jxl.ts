@@ -27,7 +27,12 @@ function extractPartialStreams(input: Uint8Array): Uint8Array[] {
     partialStreams.push(
       input.slice(jxlpBox.offset + 12, jxlpBox.offset + jxlpBox.size),
     )
-    offset = jxlpBox.offset + jxlpBox.size
+    // Guard (CVE-2025-71329): a zero-size box would leave the offset unchanged,
+    // causing an infinite loop and unbounded memory growth. Require the scan
+    // offset to always move forward.
+    const nextOffset = jxlpBox.offset + jxlpBox.size
+    if (nextOffset <= offset) break
+    offset = nextOffset
   }
   return partialStreams
 }
