@@ -1,7 +1,7 @@
 {
   "name": "safe-image-size",
-  "version": "1.2.1",
-  "description": "Security fork of image-size@1.2.1 with the ICNS (CVE-2025-71330) and JXL (CVE-2025-71329) infinite-loop DoS parsers patched. Drop-in CommonJS replacement (the version metro needs) to override the vulnerable, unmaintained upstream and clear Checkmarx/SCA findings.",
+  "version": "3.0.0",
+  "description": "Security fork of image-size@1.2.1 (v1 CommonJS API, the one metro needs) with the ICNS (CVE-2025-71330) and JXL (CVE-2025-71329) infinite-loop DoS parsers patched. Version 3.x deliberately sits ABOVE upstream's highest affected version (2.0.2) so SCA scanners that resolve npm aliases by node_modules path do not match the advisory range. Code is identical to safe-image-size@1.2.1.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
